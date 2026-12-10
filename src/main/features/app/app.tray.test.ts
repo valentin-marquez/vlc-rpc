@@ -4,9 +4,10 @@ import type { MenuItemConstructorOptions } from "electron"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Startup } from "./app.startup"
 
-const { store, captured } = vi.hoisted(() => ({
+const { store, captured, createFromPath } = vi.hoisted(() => ({
 	store: { value: {} as Record<string, unknown> },
 	captured: { template: [] as MenuItemConstructorOptions[] },
+	createFromPath: vi.fn(() => ({ isEmpty: () => false })),
 }))
 
 vi.mock("@main/core/logger", () => ({
@@ -29,7 +30,8 @@ vi.mock("@main/core/config", () => ({
 
 vi.mock("@electron-toolkit/utils", () => ({ is: { dev: true } }))
 
-vi.mock("../../../../resources/icons/16x16.png?asset", () => ({ default: "icon.png" }))
+vi.mock("../../../../resources/icons/16x16.png?asset", () => ({ default: "16x16.png" }))
+vi.mock("../../../../resources/icons/32x32.png?asset", () => ({ default: "32x32.png" }))
 
 // The presence barrel, reached through the discord barrel, opens its own Conf store.
 vi.mock("electron-conf/main", () => ({
@@ -66,7 +68,7 @@ vi.mock("electron", () => ({
 		getVersion: () => "0.0.0-test",
 	},
 	nativeImage: {
-		createFromPath: () => ({ isEmpty: () => false }),
+		createFromPath,
 		createFromBuffer: () => ({}),
 	},
 	powerMonitor: { on: () => {} },
@@ -123,6 +125,7 @@ function rpcItem(): MenuItemConstructorOptions {
 // while that clock is still the one holding its handles.
 beforeEach(() => {
 	vi.useFakeTimers()
+	createFromPath.mockClear()
 })
 
 afterEach(() => {
@@ -130,7 +133,21 @@ afterEach(() => {
 		tray.dispose()
 	}
 	vi.useRealTimers()
+	vi.unstubAllGlobals()
 	store.value = {}
+})
+
+describe("Tray icon size", () => {
+	it.each([
+		["linux", 32],
+		["win32", 16],
+		["darwin", 16],
+	] as const)("loads the %s icon at %ipx", (platform, size) => {
+		vi.stubGlobal("process", { ...process, platform })
+		makeTray()
+
+		expect(createFromPath).toHaveBeenCalledWith(`${size}x${size}.png`)
+	})
 })
 
 describe("Tray Rich Presence entry", () => {
