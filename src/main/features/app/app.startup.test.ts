@@ -49,6 +49,7 @@ describe("Deciding whether a copy may start with Windows", () => {
 		expect(electronMock.setLoginItemSettings).toHaveBeenCalledTimes(1)
 		expect(electronMock.setLoginItemSettings.mock.calls[0]?.[0]).toMatchObject({
 			openAtLogin: true,
+			args: ["--autostart"],
 		})
 	})
 

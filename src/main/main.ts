@@ -20,13 +20,11 @@ declare global {
 	namespace Electron {
 		interface App {
 			isQuitting: boolean
-			wasLaunchedAtStartup: boolean
 		}
 	}
 }
 
 app.isQuitting = false
-app.wasLaunchedAtStartup = false
 
 const gotTheLock = app.requestSingleInstanceLock()
 
@@ -34,13 +32,6 @@ if (!gotTheLock) {
 	logger.info("Another instance is already running. Quitting this one.")
 	app.quit()
 } else {
-	const launchArgs = process.argv.slice(1).join(" ").toLowerCase()
-	app.wasLaunchedAtStartup =
-		launchArgs.includes("--autostart") ||
-		launchArgs.includes("--startup") ||
-		launchArgs.includes("--launch-at-login") ||
-		launchArgs.includes("--autorun")
-
 	// Assigned once the composition root below runs inside whenReady(). A
 	// second-instance launch that beats it finds undefined and no-ops.
 	let window: App.Window | undefined
@@ -63,7 +54,7 @@ if (!gotTheLock) {
 			platform: process.platform,
 			arch: process.arch,
 			argv: process.argv,
-			wasLaunchedAtStartup: app.wasLaunchedAtStartup,
+			wasLaunchedAtStartup: App.Startup.wasLaunchedAtLogin(),
 		})
 
 		electronApp.setAppUserModelId("com.valentinmarquez.vlcdiscordrp")

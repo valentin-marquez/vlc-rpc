@@ -2,7 +2,14 @@ import { logger } from "@main/core/logger"
 import type { InstallKind } from "@main/features/updates"
 import { app } from "electron"
 
+const LOGIN_ARGUMENT = "--autostart"
+const LOGIN_ARGUMENTS = [LOGIN_ARGUMENT, "--startup", "--launch-at-login", "--autorun"]
+
 export class Startup {
+	public static wasLaunchedAtLogin(): boolean {
+		return process.argv.slice(1).some((arg) => LOGIN_ARGUMENTS.includes(arg.toLowerCase()))
+	}
+
 	/**
 	 * The install kind is decided once in the composition root and handed to
 	 * everything that asks. Reading it off the executable path was a guess that
@@ -33,6 +40,7 @@ export class Startup {
 			app.setLoginItemSettings({
 				openAtLogin: enable,
 				path: process.execPath,
+				args: [LOGIN_ARGUMENT],
 			})
 			logger.info(`Set start at login: ${enable}`)
 		} catch (error) {
