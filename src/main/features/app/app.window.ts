@@ -51,12 +51,7 @@ export class Window {
 			return this.mainWindow
 		}
 
-		try {
-			await this.tray.whenReady()
-			logger.info("Tray is ready, proceeding with window creation")
-		} catch (error) {
-			logger.error(`Error waiting for tray: ${error}`)
-		}
+		await this.tray.whenReady()
 
 		session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
 			callback({
