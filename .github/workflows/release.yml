@@ -1,8 +1,6 @@
 name: Release
 
-# Runs when a v* tag reaches GitHub. The tag is created and pushed to Forgejo, and its push mirror
-# brings it here. Creating the tag from this workflow would put it only on GitHub, and the next
-# mirror run would delete it and turn the release back into a draft.
+# Runs when a v* tag is pushed to GitHub.
 on:
   push:
     tags:
