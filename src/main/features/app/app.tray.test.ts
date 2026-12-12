@@ -4,9 +4,10 @@ import type { MenuItemConstructorOptions } from "electron"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Startup } from "./app.startup"
 
-const { store, captured } = vi.hoisted(() => ({
+const { store, captured, createTray } = vi.hoisted(() => ({
 	store: { value: {} as Record<string, unknown> },
 	captured: { template: [] as MenuItemConstructorOptions[] },
+	createTray: vi.fn(),
 }))
 
 vi.mock("@main/core/logger", () => ({
@@ -43,6 +44,10 @@ vi.mock("electron-conf/main", () => ({
 
 vi.mock("electron", () => ({
 	Tray: class {
+		constructor() {
+			createTray()
+		}
+
 		setIgnoreDoubleClickEvents(): void {}
 		setToolTip(): void {}
 		setContextMenu(): void {}
@@ -130,7 +135,22 @@ afterEach(() => {
 		tray.dispose()
 	}
 	vi.useRealTimers()
+	createTray.mockReset()
 	store.value = {}
+})
+
+it("finishes initialization when both tray attempts fail", async () => {
+	createTray.mockImplementation(() => {
+		throw new Error("No system tray")
+	})
+	const { tray } = makeTray()
+	const ready = vi.fn()
+
+	void tray.whenReady().then(ready)
+	await vi.advanceTimersByTimeAsync(0)
+
+	expect(createTray).toHaveBeenCalledTimes(2)
+	expect(ready).toHaveBeenCalledOnce()
 })
 
 describe("Tray Rich Presence entry", () => {

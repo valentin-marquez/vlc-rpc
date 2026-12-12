@@ -153,14 +153,12 @@ export class Tray {
 			})
 
 			logger.info("Tray initialized successfully")
-
-			if (this.readyResolver) {
-				this.readyResolver()
-				this.readyResolver = null
-			}
 		} catch (error) {
 			logger.error(`Failed to initialize tray: ${error}`)
 			this.fallbackTrayInit()
+		} finally {
+			this.readyResolver?.()
+			this.readyResolver = null
 		}
 	}
 
@@ -211,11 +209,6 @@ export class Tray {
 			})
 
 			logger.info("Fallback tray initialized")
-
-			if (this.readyResolver) {
-				this.readyResolver()
-				this.readyResolver = null
-			}
 		} catch (error) {
 			logger.error(`Fallback tray initialization failed: ${error}`)
 		}
