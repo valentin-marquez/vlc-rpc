@@ -5,6 +5,7 @@ import { registerHandler } from "@main/core/ipc"
 import { logger } from "@main/core/logger"
 import type { Client as DiscordClient } from "@main/features/discord"
 import { BrowserWindow, app, session, shell } from "electron"
+import { Startup } from "./app.startup"
 import type { Tray } from "./app.tray"
 
 export class Window {
@@ -100,7 +101,7 @@ export class Window {
 			const isFirstRun = configService.get("isFirstRun")
 			const minimizeToTray = configService.get("minimizeToTray")
 			const startWithSystem = configService.get("startWithSystem")
-			const launchedAtStartup = this.wasLaunchedAtStartup()
+			const launchedAtStartup = Startup.wasLaunchedAtLogin()
 
 			const shouldStartMinimized =
 				!isFirstRun && minimizeToTray && startWithSystem && launchedAtStartup
@@ -166,34 +167,6 @@ export class Window {
 
 		logger.info("Main window created")
 		return this.mainWindow
-	}
-
-	private wasLaunchedAtStartup(): boolean {
-		if (
-			Object.prototype.hasOwnProperty.call(app, "wasLaunchedAtStartup") &&
-			app.wasLaunchedAtStartup
-		) {
-			return true
-		}
-
-		const launchArgs = process.argv.slice(1).join(" ").toLowerCase()
-		if (
-			launchArgs.includes("--autostart") ||
-			launchArgs.includes("--startup") ||
-			launchArgs.includes("--launch-at-login") ||
-			launchArgs.includes("--autorun")
-		) {
-			return true
-		}
-
-		if (process.platform === "win32") {
-			const execPath = process.execPath.toLowerCase()
-			if (execPath.includes("\\appdata\\") && !is.dev) {
-				return true
-			}
-		}
-
-		return false
 	}
 
 	public showWindow(): void {
