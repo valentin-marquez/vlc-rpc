@@ -77,15 +77,10 @@ async function main() {
 		await pipeline(response.body, createWriteStream(archive))
 
 		if (archive.endsWith(".zip")) {
-			execFileSync(
-				"powershell",
-				[
-					"-NoProfile",
-					"-Command",
-					`Expand-Archive -Path '${archive}' -DestinationPath '${work}' -Force`,
-				],
-				{ stdio: "inherit" },
-			)
+			// Windows ships bsdtar, which reads zip. Expand-Archive through powershell 5.1 broke
+			// when launched from pwsh 7, which hands it the PowerShell 7 Archive module.
+			const tar = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+			execFileSync(tar, ["-xf", archive, "-C", work], { stdio: "inherit" })
 		} else {
 			execFileSync("tar", ["-xzf", archive, "-C", work], { stdio: "inherit" })
 		}
