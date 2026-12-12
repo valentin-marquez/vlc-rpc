@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.1.0
+
+### Minor Changes
+
+- 02afb21: Add a setting that hides your Discord activity while VLC is paused. It is off by default.
+
+### Patch Changes
+
+- 6e7d2b4: Open the window when you launch an installed copy yourself, even from AppData. A login launch still starts in the tray when that is enabled.
+- f9f43fb: Use the existing 32-pixel tray icon on Linux so it is easier to see on the panel.
+- ee945c8: Open the main window even when the system tray cannot be created.
+- 02afb21: Show tracks and albums whose title is a single character in Rich Presence.
+
 ## 5.0.0
 
 ### Major Changes
