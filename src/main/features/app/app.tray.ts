@@ -12,6 +12,7 @@ import {
 	powerMonitor,
 } from "electron"
 import iconPath16 from "../../../../resources/icons/16x16.png?asset"
+import iconPath32 from "../../../../resources/icons/32x32.png?asset"
 import type { Startup } from "./app.startup"
 import type { Window } from "./app.window"
 
@@ -163,12 +164,11 @@ export class Tray {
 	}
 
 	private getTrayIconPath(): string {
-		const iconName = "16x16.png"
-
+		const linux = process.platform === "linux"
 		if (is.dev) {
-			return iconPath16
+			return linux ? iconPath32 : iconPath16
 		}
-		return join(process.resourcesPath, "resources", "icons", iconName)
+		return join(process.resourcesPath, "resources", "icons", linux ? "32x32.png" : "16x16.png")
 	}
 
 	/** An icon drawn here rather than loaded, for when the file cannot be read. */
