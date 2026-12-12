@@ -4,23 +4,31 @@ import { configService } from "@main/core/config"
 import { registerHandler } from "@main/core/ipc"
 import { logger } from "@main/core/logger"
 import type { Client as DiscordClient } from "@main/features/discord"
-import { BrowserWindow, app, session, shell } from "electron"
+import { BrowserWindow, session, shell } from "electron"
 import { Startup } from "./app.startup"
 import type { Tray } from "./app.tray"
 
 export class Window {
 	private mainWindow: BrowserWindow | null = null
+	private pendingWindow: Promise<BrowserWindow | null> | null = null
+	private showRequested = false
+	private cspConfigured = false
 
 	constructor(
 		private readonly discord: DiscordClient,
 		private readonly tray: Tray,
+		private readonly onWindowClosed?: () => void,
 	) {
 		this.registerIpcHandlers()
 	}
 
 	private registerIpcHandlers(): void {
 		registerHandler("window:minimize", () => {
-			this.mainWindow?.minimize()
+			if (configService.get("minimizeToTray")) {
+				this.mainWindow?.close()
+			} else {
+				this.mainWindow?.minimize()
+			}
 			return undefined
 		})
 
@@ -47,12 +55,20 @@ export class Window {
 		})
 	}
 
-	public async createWindow(): Promise<BrowserWindow> {
-		if (this.mainWindow) {
-			return this.mainWindow
-		}
+	private shouldStartMinimized(): boolean {
+		const isFirstRun = configService.get("isFirstRun")
+		const minimizeToTray = configService.get("minimizeToTray")
+		const startWithSystem = configService.get("startWithSystem")
+		const launchedAtStartup = Startup.wasLaunchedAtLogin()
 
-		await this.tray.whenReady()
+		return !isFirstRun && minimizeToTray && startWithSystem && launchedAtStartup
+	}
+
+	private configureCsp(): void {
+		if (this.cspConfigured) {
+			return
+		}
+		this.cspConfigured = true
 
 		session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
 			callback({
@@ -64,10 +80,48 @@ export class Window {
 				},
 			})
 		})
+	}
+
+	public async createWindow(options?: { forceShow?: boolean }): Promise<BrowserWindow | null> {
+		if (options?.forceShow) {
+			this.showRequested = true
+		}
+
+		if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+			return this.mainWindow
+		}
+
+		if (this.pendingWindow) {
+			return this.pendingWindow
+		}
+
+		const pending = this.openWindow()
+		this.pendingWindow = pending
+		try {
+			return await pending
+		} finally {
+			if (this.pendingWindow === pending) {
+				this.pendingWindow = null
+			}
+		}
+	}
+
+	private async openWindow(): Promise<BrowserWindow | null> {
+		await this.tray.whenReady()
+
+		const forceShow = this.showRequested
+		this.showRequested = false
+
+		if (!forceShow && this.shouldStartMinimized()) {
+			logger.info("Starting minimized to system tray (launched at system startup)")
+			return null
+		}
+
+		this.configureCsp()
 
 		const backgroundColor = "#000000" // the chrome plane, so the launch flash matches the rail
 
-		this.mainWindow = new BrowserWindow({
+		const mainWindow = new BrowserWindow({
 			width: 900,
 			height: 680,
 			minWidth: 750,
@@ -88,60 +142,44 @@ export class Window {
 				nodeIntegration: false,
 			},
 		})
+		this.mainWindow = mainWindow
 
-		this.mainWindow.on("maximize", () => {
+		mainWindow.on("maximize", () => {
 			this.mainWindow?.webContents.send("window:maximized-change", true)
 		})
 
-		this.mainWindow.on("unmaximize", () => {
+		mainWindow.on("unmaximize", () => {
 			this.mainWindow?.webContents.send("window:maximized-change", false)
 		})
 
-		this.mainWindow.on("ready-to-show", async () => {
-			const isFirstRun = configService.get("isFirstRun")
-			const minimizeToTray = configService.get("minimizeToTray")
-			const startWithSystem = configService.get("startWithSystem")
-			const launchedAtStartup = Startup.wasLaunchedAtLogin()
-
-			const shouldStartMinimized =
-				!isFirstRun && minimizeToTray && startWithSystem && launchedAtStartup
-
-			if (shouldStartMinimized) {
-				logger.info("Starting minimized to system tray (launched at system startup)")
-			} else {
-				logger.info(
-					`Showing main window (isFirstRun: ${isFirstRun}, minimizeToTray: ${minimizeToTray}, startWithSystem: ${startWithSystem}, launchedAtStartup: ${launchedAtStartup})`,
-				)
-				this.mainWindow?.show()
-			}
+		mainWindow.on("ready-to-show", () => {
+			logger.info("Showing main window")
+			this.mainWindow?.show()
 		})
 
-		this.mainWindow.webContents.setWindowOpenHandler((details) => {
+		mainWindow.webContents.setWindowOpenHandler((details) => {
 			shell.openExternal(details.url)
 			return { action: "deny" }
 		})
 
+		// Destroying the window when sending it to the tray lets Chromium drop the
+		// renderer process instead of keeping it alive while nobody is looking.
 		// @ts-ignore - 'minimize' event exists but TypeScript definitions might be incomplete
-		this.mainWindow.on("minimize", (event: Electron.Event) => {
-			const minimizeToTray = configService.get("minimizeToTray")
-			if (minimizeToTray) {
+		mainWindow.on("minimize", (event: Electron.Event) => {
+			if (configService.get("minimizeToTray")) {
 				event.preventDefault()
-				this.mainWindow?.hide()
+				mainWindow.close()
 			}
 		})
 
-		this.mainWindow.on("close", (event) => {
-			if (!app.isQuitting) {
-				const minimizeToTray = configService.get("minimizeToTray")
-				if (minimizeToTray) {
-					event.preventDefault()
-					this.mainWindow?.hide()
-					return
-				}
+		mainWindow.on("closed", () => {
+			if (this.mainWindow === mainWindow) {
+				this.mainWindow = null
 			}
+			this.onWindowClosed?.()
 		})
 
-		this.mainWindow.on("focus", () => {
+		mainWindow.on("focus", () => {
 			if (!this.discord.isConnected()) {
 				logger.info("Window focused, trying to reconnect to Discord")
 				this.discord.connect().catch((error) => {
@@ -150,7 +188,7 @@ export class Window {
 			}
 		})
 
-		this.mainWindow.on("show", () => {
+		mainWindow.on("show", () => {
 			if (!this.discord.isConnected()) {
 				logger.info("Window shown, trying to reconnect to Discord")
 				this.discord.connect().catch((error) => {
@@ -160,18 +198,18 @@ export class Window {
 		})
 
 		if (is.dev && process.env.ELECTRON_RENDERER_URL) {
-			this.mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+			mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
 		} else {
-			this.mainWindow.loadFile(join(__dirname, "../renderer/index.html"))
+			mainWindow.loadFile(join(__dirname, "../renderer/index.html"))
 		}
 
 		logger.info("Main window created")
-		return this.mainWindow
+		return mainWindow
 	}
 
 	public showWindow(): void {
-		if (!this.mainWindow) {
-			this.createWindow()
+		if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+			void this.createWindow({ forceShow: true })
 		} else {
 			this.mainWindow.show()
 			if (this.mainWindow.isMinimized()) {

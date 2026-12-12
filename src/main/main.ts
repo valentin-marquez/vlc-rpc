@@ -25,6 +25,9 @@ declare global {
 }
 
 app.isQuitting = false
+// The UI has no WebGL or video surfaces, so disabling hardware acceleration
+// avoids keeping a GPU process in memory while the app sits in the tray.
+app.disableHardwareAcceleration()
 
 const gotTheLock = app.requestSingleInstanceLock()
 
@@ -124,7 +127,7 @@ if (!gotTheLock) {
 
 		// The tray/window cycle, resolved in fixed order
 		const tray = new App.Tray(startup, discord)
-		window = new App.Window(discord, tray)
+		window = new App.Window(discord, tray, () => imageProxy.clear())
 		tray.setWindow(window)
 
 		// Handlers, one per feature
