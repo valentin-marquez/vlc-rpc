@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.1.1
+
+### Patch Changes
+
+- 1ae8bf4: Keep Discord Rich Presence connected after a rejected activity update and clean up replaced RPC clients during reconnects. Automatic reconnect retries now back off up to 60 seconds and keep trying until Discord becomes available again.
+- b66a79c: Reduce memory usage while the app sits in the system tray. Closing or minimizing to the tray now releases the window instead of keeping it hidden in the background, disabling hardware acceleration avoids an idle GPU process, and the cover preview cache is bounded and cleared when the window closes.
+
 ## 5.1.0
 
 ### Minor Changes
