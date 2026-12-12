@@ -12,7 +12,7 @@ vi.mock("@main/core/logger", () => ({
 	logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
 }))
 
-import { Resolver } from "./cover.resolver"
+import { Resolver, imageExtension } from "./cover.resolver"
 
 function status(media: VlcStatus["media"]): VlcStatus {
 	return {
@@ -125,14 +125,17 @@ describe("Resolver outcomes", () => {
 	})
 
 	it("publishes the artwork embedded in the file and reports its url", async () => {
-		const uploader = fakeUploader(async () => "https://0x0.st/cover.jpg")
+		const uploader = fakeUploader(async () => ({
+			url: "https://files.catbox.moe/cover.jpg",
+			expiryHours: 168,
+		}))
 		const resolver = new Resolver(fakeVlc(), fakeStore(), uploader)
 
 		const outcome = await resolver.fetch(
 			status({ artist: "Christian Nodal", album: "Ahora", artworkUrl }),
 		)
 
-		expect(outcome).toEqual({ kind: "published", url: "https://0x0.st/cover.jpg" })
+		expect(outcome).toEqual({ kind: "published", url: "https://files.catbox.moe/cover.jpg" })
 	})
 
 	it("reports no artwork when the file has none embedded", async () => {
@@ -161,7 +164,7 @@ describe("Resolver outcomes", () => {
 		const resolver = new Resolver(
 			fakeVlc(),
 			fakeStore(),
-			fakeUploader(async () => "https://0x0.st/cover.jpg"),
+			fakeUploader(async () => ({ url: "https://files.catbox.moe/cover.jpg", expiryHours: 168 })),
 		)
 
 		const outcome = await resolver.fetch(
@@ -179,7 +182,7 @@ describe("Resolver outcomes", () => {
 		let uploads = 0
 		const uploader = fakeUploader(async () => {
 			uploads++
-			return uploads === 1 ? null : "https://0x0.st/cover.jpg"
+			return uploads === 1 ? null : { url: "https://files.catbox.moe/cover.jpg", expiryHours: 168 }
 		})
 		const resolver = new Resolver(fakeVlc(), fakeStore(), uploader)
 		const media = { artist: "Christian Nodal", album: "Ahora", artworkUrl }
@@ -188,7 +191,18 @@ describe("Resolver outcomes", () => {
 		const second = await resolver.fetch(status(media))
 
 		expect(first).toEqual({ kind: "publish-failed" })
-		expect(second).toEqual({ kind: "published", url: "https://0x0.st/cover.jpg" })
+		expect(second).toEqual({ kind: "published", url: "https://files.catbox.moe/cover.jpg" })
 		expect(uploads).toBe(2)
+	})
+})
+
+describe("Artwork file name", () => {
+	it.each([
+		[[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0], "png"],
+		[[0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0], "jpg"],
+		[[0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0], "gif"],
+		[[0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50], "webp"],
+	])("names %j as .%s", (bytes, extension) => {
+		expect(imageExtension(Buffer.from(bytes))).toBe(extension)
 	})
 })

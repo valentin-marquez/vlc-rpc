@@ -17,14 +17,22 @@ vi.mock("@main/core/logger", () => ({
 
 import { Uploader } from "./cover.uploader"
 
-const EVERY_HOST = ["0x0.st", "catbox.moe", "tempfile.org", "uguu.se", "x0.at"]
+const EVERY_HOST = [
+	"catbox.moe",
+	"freeimage.host",
+	"imglink.cc",
+	"litterbox.catbox.moe",
+	"tempfile.org",
+	"x0.at",
+]
 
 /** What each host answers when the upload succeeds, in that host's own shape. */
 const OK_BODY: Record<string, unknown> = {
 	"x0.at": "https://x0.at/raced.jpg",
 	"catbox.moe": "https://files.catbox.moe/raced.jpg",
-	"0x0.st": "https://0x0.st/raced.jpg",
-	"uguu.se": { success: true, files: [{ url: "https://uguu.se/raced.jpg" }] },
+	"litterbox.catbox.moe": "https://litter.catbox.moe/raced.jpg",
+	"freeimage.host": "https://iili.io/raced.jpg",
+	"imglink.cc": { images: [{ url: "https://imglink.cc/cdn/raced.png" }] },
 	"tempfile.org": { success: true, files: [{ url: "https://tempfile.org/RaCeD1/" }] },
 }
 
@@ -32,9 +40,10 @@ const OK_BODY: Record<string, unknown> = {
 const OK_URL: Record<string, string> = {
 	"x0.at": "https://x0.at/raced.jpg",
 	"catbox.moe": "https://files.catbox.moe/raced.jpg",
-	"0x0.st": "https://0x0.st/raced.jpg",
-	"uguu.se": "https://uguu.se/raced.jpg",
-	"tempfile.org": "https://tempfile.org/RaCeD1/download",
+	"litterbox.catbox.moe": "https://litter.catbox.moe/raced.jpg",
+	"freeimage.host": "https://iili.io/raced.jpg",
+	"imglink.cc": "https://imglink.cc/cdn/raced.png",
+	"tempfile.org": "https://tempfile.org/RaCeD1/preview",
 }
 
 /** Long enough that a host answering at 0ms always beats it. */
@@ -149,12 +158,14 @@ describe("Uploader race", () => {
 
 	it("returns the url of the service that answers first, not of the slow one", async () => {
 		stubRace((host) =>
-			host === "uguu.se" ? { kind: "url", delayMs: 0 } : { kind: "url", delayMs: SLOW_MS },
+			host === "litterbox.catbox.moe"
+				? { kind: "url", delayMs: 0 }
+				: { kind: "url", delayMs: SLOW_MS },
 		)
 
-		const url = await new Uploader().uploadImage(artwork(), "cover.jpg")
+		const url = (await new Uploader().uploadImage(artwork(), "cover.jpg"))?.url ?? null
 
-		expect(url).toBe(OK_URL["uguu.se"])
+		expect(url).toBe(OK_URL["litterbox.catbox.moe"])
 	})
 
 	it("aborts the services still in flight as soon as one of them wins", async () => {
@@ -168,7 +179,7 @@ describe("Uploader race", () => {
 		const losers = entrants.filter((entrant) => entrant.host !== "x0.at")
 
 		expect(winner?.signal.aborted).toBe(false)
-		expect(losers).toHaveLength(4)
+		expect(losers).toHaveLength(EVERY_HOST.length - 1)
 		expect(losers.every((loser) => loser.signal.aborted)).toBe(true)
 	})
 
@@ -177,12 +188,12 @@ describe("Uploader race", () => {
 			index === EVERY_HOST.length - 1 ? { kind: "url", delayMs: 0 } : { kind: "hang" },
 		)
 
-		const url = await new Uploader().uploadImage(artwork(), "cover.jpg")
+		const url = (await new Uploader().uploadImage(artwork(), "cover.jpg"))?.url ?? null
 
 		expect(url).not.toBeNull()
 		expect(entrants).toHaveLength(EVERY_HOST.length)
 		expect(entrants.at(-1)?.aborts).toBe(0)
-		expect(entrants.slice(0, -1).map((entrant) => entrant.aborts)).toEqual([1, 1, 1, 1])
+		expect(entrants.slice(0, -1).map((entrant) => entrant.aborts)).toEqual([1, 1, 1, 1, 1])
 	})
 
 	it("does not let a non-ok status win, and leaves the other services running", async () => {
@@ -190,16 +201,16 @@ describe("Uploader race", () => {
 			if (host === "catbox.moe") {
 				return { kind: "status", status: 500, delayMs: 0 }
 			}
-			if (host === "uguu.se") {
+			if (host === "litterbox.catbox.moe") {
 				return { kind: "url", delayMs: SLOW_MS }
 			}
 			return { kind: "hang" }
 		})
 
-		const url = await new Uploader().uploadImage(artwork(), "cover.jpg")
+		const url = (await new Uploader().uploadImage(artwork(), "cover.jpg"))?.url ?? null
 
-		// uguu.se could only answer because catbox.moe failing left it alone
-		expect(url).toBe(OK_URL["uguu.se"])
+		// litterbox.catbox.moe could only answer because catbox.moe failing left it alone
+		expect(url).toBe(OK_URL["litterbox.catbox.moe"])
 	})
 
 	it("does not let an ok response that is not a url win, and leaves the others running", async () => {
@@ -213,7 +224,7 @@ describe("Uploader race", () => {
 			return { kind: "hang" }
 		})
 
-		const url = await new Uploader().uploadImage(artwork(), "cover.jpg")
+		const url = (await new Uploader().uploadImage(artwork(), "cover.jpg"))?.url ?? null
 
 		expect(url).toBe(OK_URL["tempfile.org"])
 	})
@@ -221,7 +232,7 @@ describe("Uploader race", () => {
 	it("returns null when every service fails, so a failed publish stays distinguishable", async () => {
 		stubRace(() => ({ kind: "status", status: 503, delayMs: 0 }))
 
-		const url = await new Uploader().uploadImage(artwork(), "cover.jpg")
+		const url = (await new Uploader().uploadImage(artwork(), "cover.jpg"))?.url ?? null
 
 		expect(url).toBeNull()
 	})
@@ -234,5 +245,34 @@ describe("Uploader race", () => {
 
 		expect(logs.error).toEqual([])
 		expect(logs.warn).toEqual([])
+	})
+})
+
+describe("Uploaded cover lifetime", () => {
+	it.each([
+		["catbox.moe", 168],
+		["freeimage.host", 168],
+		["imglink.cc", 168],
+		["litterbox.catbox.moe", 72],
+		["tempfile.org", 48],
+	])("keeps a %s url for %i hours at most", async (winner, hours) => {
+		stubRace((host) => (host === winner ? { kind: "url", delayMs: 0 } : { kind: "hang" }))
+
+		const uploaded = await new Uploader().uploadImage(artwork(), "cover.jpg", 24 * 7)
+
+		expect(uploaded).toEqual({ url: OK_URL[winner], expiryHours: hours })
+	})
+
+	it.each([
+		["https://tempfile.org/AbC123/download", true],
+		["https://a.uguu.se/xyz.jpg", true],
+		["https://tempfile.org/AbC123/preview", false],
+		["https://files.catbox.moe/abc.jpg", false],
+	])("treats a stored %s as expired: %s", (url, expired) => {
+		const future = new Date(Date.now() + 3600 * 1000).toISOString()
+
+		const parsed = new Uploader().parseMetadataTags({ "X-COVER-URL": url, "X-EXPIRY-DATE": future })
+
+		expect(parsed.isExpired).toBe(expired)
 	})
 })

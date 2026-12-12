@@ -7,6 +7,25 @@ import type { Store as CoverStore } from "./cover.store"
 import type { CoverOutcome } from "./cover.types"
 import type { Uploader as CoverUploader } from "./cover.uploader"
 
+/**
+ * The extension the bytes really carry. VLC extracts PNG artwork as often as
+ * JPEG, and a host that checks the content against the name refuses a PNG
+ * called .jpg.
+ */
+export function imageExtension(bytes: Buffer): string {
+	if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+		return "png"
+	}
+	if (bytes.subarray(0, 4).toString("latin1") === "GIF8") return "gif"
+	if (
+		bytes.subarray(0, 4).toString("latin1") === "RIFF" &&
+		bytes.subarray(8, 12).toString("latin1") === "WEBP"
+	) {
+		return "webp"
+	}
+	return "jpg"
+}
+
 /** Service to fetch album cover art for audio files */
 export class Resolver {
 	private lastKey: string | null = null
@@ -97,22 +116,22 @@ export class Resolver {
 					: decodedPath
 
 			const imageBuffer = await fs.readFile(fixedPath)
-			const filename = `cover_${Date.now()}.jpg`
-			const uploadedUrl = await this.uploader.uploadImage(imageBuffer, filename, 24 * 7) // 7 days
+			const filename = `cover_${Date.now()}.${imageExtension(imageBuffer)}`
+			const uploaded = await this.uploader.uploadImage(imageBuffer, filename, 24 * 7) // 7 days
 
-			if (uploadedUrl && fileUri) {
-				// Store the uploaded URL in metadata for future use
+			if (uploaded && fileUri) {
+				// Store the uploaded URL in metadata for future use, for no longer
+				// than the host that won keeps the file.
 				const filePath = this.store.vlcUriToFilePath(fileUri)
 				if (filePath) {
-					const expiryDate = new Date()
-					expiryDate.setDate(expiryDate.getDate() + 7) // 7 days from now
+					const expiryDate = new Date(Date.now() + uploaded.expiryHours * 3600 * 1000)
 
-					const tags = this.uploader.generateMetadataTags(uploadedUrl, expiryDate)
+					const tags = this.uploader.generateMetadataTags(uploaded.url, expiryDate)
 					await this.store.writeMetadataTags(filePath, tags)
 
-					logger.info(`Uploaded local artwork and saved metadata: ${uploadedUrl}`)
+					logger.info(`Uploaded local artwork and saved metadata: ${uploaded.url}`)
 				}
-				return { kind: "published", url: uploadedUrl }
+				return { kind: "published", url: uploaded.url }
 			}
 		} catch (error) {
 			logger.warn(`Could not publish local artwork: ${error}`)

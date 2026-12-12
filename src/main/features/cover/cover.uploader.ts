@@ -12,14 +12,21 @@ interface ImageUploadService {
 	name: string
 	upload: (request: UploadRequest) => Promise<string | null>
 	maxFileSize: number
-	supportsExpiry: boolean
+	/** How long the host keeps a file, or null when it keeps it at least as long as asked. */
+	retentionHours: number | null
 }
 
 /** The attempt that produced a url first, and the controller that must survive. */
 interface RaceWinner {
-	serviceName: string
+	service: ImageUploadService
 	url: string
 	controller: AbortController
+}
+
+/** A published cover, and how long its url can be trusted to serve the image. */
+export interface UploadedImage {
+	url: string
+	expiryHours: number
 }
 
 function isUsableUrl(value: string): boolean {
@@ -55,26 +62,34 @@ export class Uploader {
 			name: "x0.at",
 			upload: this.uploadToX0At.bind(this),
 			maxFileSize: 512 * 1024 * 1024,
-			supportsExpiry: false,
+			retentionHours: null,
 		},
 		{
 			name: "catbox.moe",
 			upload: this.uploadToCatbox.bind(this),
 			maxFileSize: 200 * 1024 * 1024,
-			supportsExpiry: false,
+			retentionHours: null,
 		},
 		{
-			name: "uguu.se",
-			upload: this.uploadToUguu.bind(this),
-			maxFileSize: 128 * 1024 * 1024,
-			supportsExpiry: false,
+			name: "litterbox.catbox.moe",
+			upload: this.uploadToLitterbox.bind(this),
+			maxFileSize: 1024 * 1024 * 1024,
+			retentionHours: 72,
 		},
 		{
-			name: "0x0.st",
-			upload: this.uploadTo0x0st.bind(this),
-			maxFileSize: 512 * 1024 * 1024,
-			supportsExpiry: true,
+			name: "freeimage.host",
+			upload: this.uploadToFreeImage.bind(this),
+			maxFileSize: 64 * 1024 * 1024,
+			retentionHours: null,
 		},
+		{
+			name: "imglink.cc",
+			upload: this.uploadToImgLink.bind(this),
+			maxFileSize: 25 * 1024 * 1024,
+			retentionHours: null,
+		},
+		// uguu.se and 0x0.st were removed: the first no longer resolves, and the
+		// second turned uploads off with no date to turn them back on.
 		// tmpfiles.org was removed, not left to lose honestly like 0x0.st sometimes
 		// does. Its upload answers with a url that looks fine but no longer serves
 		// the file, the /dl/ path redirects to an html page instead of the image,
@@ -83,7 +98,7 @@ export class Uploader {
 			name: "tempfile.org",
 			upload: this.uploadToTempFile.bind(this),
 			maxFileSize: 100 * 1024 * 1024,
-			supportsExpiry: true,
+			retentionHours: 48,
 		},
 	]
 
@@ -95,7 +110,7 @@ export class Uploader {
 		imageBuffer: Buffer,
 		filename: string,
 		expiryHours = 24,
-	): Promise<string | null> {
+	): Promise<UploadedImage | null> {
 		const fileSize = imageBuffer.length
 
 		for (const service of this.services) {
@@ -133,8 +148,11 @@ export class Uploader {
 			}
 		}
 
-		logger.info(`Upload won by ${winner.serviceName}: ${winner.url}`)
-		return winner.url
+		logger.info(`Upload won by ${winner.service.name}: ${winner.url}`)
+		// Kept for as long as the winner keeps the file, so a short lived host
+		// is uploaded again once its copy is gone instead of serving nothing.
+		const kept = winner.service.retentionHours ?? expiryHours
+		return { url: winner.url, expiryHours: Math.min(expiryHours, kept) }
 	}
 
 	private async attempt(
@@ -146,7 +164,7 @@ export class Uploader {
 			const url = await service.upload({ ...request, signal: controller.signal })
 
 			if (url && isUsableUrl(url)) {
-				return { serviceName: service.name, url, controller }
+				return { service, url, controller }
 			}
 
 			logger.warn(`Upload to ${service.name} answered without a usable url`)
@@ -219,15 +237,18 @@ export class Uploader {
 		return result.trim().startsWith("http") ? result.trim() : null
 	}
 
-	private async uploadToUguu({
+	private async uploadToImgLink({
 		imageBuffer,
 		filename,
 		signal,
 	}: UploadRequest): Promise<string | null> {
 		const formData = new FormData()
-		formData.append("files[]", this.toBlob(imageBuffer, filename), filename)
 
-		const response = await fetch("https://uguu.se/upload", {
+		formData.append("file", this.toBlob(imageBuffer, filename), filename)
+		// Public uploads land in the site's gallery, and a cover is nobody's to browse.
+		formData.append("visibility", "private")
+
+		const response = await fetch("https://imglink.cc/api/upload", {
 			method: "POST",
 			body: formData,
 			headers: {
@@ -241,27 +262,54 @@ export class Uploader {
 		}
 
 		const result = await response.json()
-
-		if (result.success && result.files && result.files.length > 0) {
-			return result.files[0].url
-		}
-
-		return null
+		const url = result.images?.[0]?.url
+		return typeof url === "string" ? url : null
 	}
 
-	private async uploadTo0x0st({
+	/** The key freeimage.host publishes in its own API docs for anyone to use. */
+	private readonly freeImageKey = "6d207e02198a847aa98d0a2a901485a5"
+
+	private async uploadToFreeImage({
 		imageBuffer,
 		filename,
-		expiryHours,
 		signal,
 	}: UploadRequest): Promise<string | null> {
 		const formData = new FormData()
 
-		formData.append("file", this.toBlob(imageBuffer, filename), filename)
-		formData.append("expires", expiryHours.toString())
-		formData.append("secret", "")
+		formData.append("key", this.freeImageKey)
+		formData.append("action", "upload")
+		formData.append("format", "txt")
+		formData.append("source", this.toBlob(imageBuffer, filename), filename)
 
-		const response = await fetch("https://0x0.st", {
+		const response = await fetch("https://freeimage.host/api/1/upload", {
+			method: "POST",
+			body: formData,
+			headers: {
+				"User-Agent": this.userAgent,
+			},
+			signal,
+		})
+
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`)
+		}
+
+		const result = await response.text()
+		return result.trim().startsWith("http") ? result.trim() : null
+	}
+
+	private async uploadToLitterbox({
+		imageBuffer,
+		filename,
+		signal,
+	}: UploadRequest): Promise<string | null> {
+		const formData = new FormData()
+
+		formData.append("reqtype", "fileupload")
+		formData.append("time", "72h")
+		formData.append("fileToUpload", this.toBlob(imageBuffer, filename), filename)
+
+		const response = await fetch("https://litterbox.catbox.moe/resources/internals/api.php", {
 			method: "POST",
 			body: formData,
 			headers: {
@@ -309,9 +357,10 @@ export class Uploader {
 			return null
 		}
 
-		// The url tempfile.org reports is an html landing page. Discord needs the
-		// bytes, which it serves one path segment deeper.
-		return `${url.replace(/\/+$/, "")}/download`
+		// The url tempfile.org reports is an html landing page, and its /download
+		// path is behind a Cloudflare challenge that answers 403. Discord needs the
+		// bytes, which /preview serves as the image itself.
+		return `${url.replace(/\/+$/, "")}/preview`
 	}
 
 	private getMimeType(filename: string): string {
@@ -359,8 +408,11 @@ export class Uploader {
 		const processedBy = metadata["X-PROCESSED-BY"] || null
 		const expiryDateStr = metadata["X-EXPIRY-DATE"]
 
-		let isExpired = false
-		if (expiryDateStr) {
+		// Urls an older version stored that never served the image, or no longer
+		// do: tempfile.org /download is blocked, and uguu.se is gone.
+		let isExpired =
+			imageUrl !== null && /tempfile\.org\/.+\/download$|[/.]uguu\.se\//.test(imageUrl)
+		if (!isExpired && expiryDateStr) {
 			try {
 				const expiryDate = new Date(expiryDateStr)
 				isExpired = expiryDate.getTime() < Date.now()
