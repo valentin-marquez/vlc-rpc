@@ -2,16 +2,26 @@ import { promises as fs } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { logger } from "@main/core/logger"
 
+const DEFAULT_CACHE_TTL_SECONDS = 3600
+const DEFAULT_MAX_CACHE_ENTRIES = 20
+
 /**
  * Images reach the renderer as data URLs: the window's Content Security Policy
  * allows `data:` and `blob:` for images and nothing remote.
  */
 export class ImageProxy {
 	private cache: Map<string, { dataUrl: string; timestamp: number }> = new Map()
-	private readonly cacheTtl = 3600 // seconds
+	private readonly cacheTtl: number
+	private readonly maxEntries: number
 
-	constructor() {
+	constructor(maxEntries = DEFAULT_MAX_CACHE_ENTRIES, cacheTtl = DEFAULT_CACHE_TTL_SECONDS) {
+		this.maxEntries = maxEntries
+		this.cacheTtl = cacheTtl
 		logger.info("Image proxy service initialized")
+	}
+
+	public clear(): void {
+		this.cache.clear()
 	}
 
 	public async getImageAsDataUrl(source: string | null | undefined): Promise<string | null> {
@@ -19,10 +29,17 @@ export class ImageProxy {
 			return null
 		}
 
+		const nowSeconds = Math.floor(Date.now() / 1000)
 		const cached = this.cache.get(source)
-		if (cached && Date.now() / 1000 - cached.timestamp < this.cacheTtl) {
-			logger.info(`Using cached image data for: ${this.sanitizeUrl(source)}`)
-			return cached.dataUrl
+		if (cached) {
+			if (nowSeconds - cached.timestamp < this.cacheTtl) {
+				// Refresh insertion order so eviction drops the least recently used entry.
+				this.cache.delete(source)
+				this.cache.set(source, cached)
+				logger.info(`Using cached image data for: ${this.sanitizeUrl(source)}`)
+				return cached.dataUrl
+			}
+			this.cache.delete(source)
 		}
 
 		try {
@@ -56,10 +73,8 @@ export class ImageProxy {
 
 			const dataUrl = `data:${contentType};base64,${buffer.toString("base64")}`
 
-			this.cache.set(source, {
-				dataUrl,
-				timestamp: Math.floor(Date.now() / 1000),
-			})
+			const storedAt = Math.floor(Date.now() / 1000)
+			this.storeInCache(source, dataUrl, storedAt)
 
 			return dataUrl
 		} catch (error) {
@@ -68,6 +83,32 @@ export class ImageProxy {
 			)
 			return null
 		}
+	}
+
+	private storeInCache(source: string, dataUrl: string, nowSeconds: number): void {
+		if (this.maxEntries <= 0) {
+			return
+		}
+
+		for (const [key, entry] of this.cache) {
+			if (nowSeconds - entry.timestamp >= this.cacheTtl) {
+				this.cache.delete(key)
+			}
+		}
+
+		this.cache.delete(source)
+		while (this.cache.size >= this.maxEntries) {
+			const oldestKey = this.cache.keys().next().value
+			if (oldestKey === undefined) {
+				break
+			}
+			this.cache.delete(oldestKey)
+		}
+
+		this.cache.set(source, {
+			dataUrl,
+			timestamp: nowSeconds,
+		})
 	}
 
 	private getContentTypeFromFileName(fileName: string): string {
