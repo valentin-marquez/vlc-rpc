@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.3
+
+### Patch Changes
+
+- 0f17858: Keep Japanese, Chinese, Korean, Cyrillic and other non-Latin letters when matching tracks and filing corrections. They were dropped, so オカメ P was filed as "p" and an album named only in Japanese was not filed at all, which kept a correction from reaching the other songs of the same album. A correction made before this fix for such a file has to be made once more.
+
 ## 5.1.2
 
 ### Patch Changes
