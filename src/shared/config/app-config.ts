@@ -27,6 +27,8 @@ export interface AppConfig {
 	fileMetadata: Record<string, FileMetadata>
 	rpcEnabled: boolean
 	hideWhenPaused: boolean
+	/** Whether the cover inside a file is uploaded to a public host so Discord can show it. */
+	uploadFileCovers: boolean
 	/** While this stands in the future, the presence is off whatever `rpcEnabled` says. */
 	rpcDisabledUntil?: number
 	/**

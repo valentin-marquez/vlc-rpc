@@ -33,7 +33,9 @@ export function AppSettingsPanel({
 }: AppSettingsPanelProps): JSX.Element {
 	const [cache, setCache] = useState<CacheState>({ kind: "idle" })
 
-	async function handleToggleOption(option: "minimizeToTray" | "startWithSystem"): Promise<void> {
+	async function handleToggleOption(
+		option: "minimizeToTray" | "startWithSystem" | "uploadFileCovers",
+	): Promise<void> {
 		try {
 			await saveConfig(option, !config[option])
 		} catch (error) {
@@ -84,6 +86,19 @@ export function AppSettingsPanel({
 					}
 				/>
 			)}
+
+			<Row
+				htmlFor="uploadFileCovers"
+				label="Upload the cover inside the file"
+				description="Discord can only show an image it can reach, so the artwork a file carries is uploaded to a public image host. Turned off, the cover comes from your corrections or the music catalogs instead."
+				control={
+					<Switch
+						id="uploadFileCovers"
+						checked={config.uploadFileCovers ?? true}
+						onChange={() => handleToggleOption("uploadFileCovers")}
+					/>
+				}
+			/>
 
 			<Row
 				label="Uploaded cover art"

@@ -45,6 +45,23 @@ function fakeMusic(result: MusicResult | null, override: string | null = null) {
 const catalogHit: MusicResult = { cover: CATALOG_COVER, provider: "itunes", id: "42" }
 
 describe("Artwork resolver", () => {
+	it("skips the file's artwork and asks the catalog when uploads are off", async () => {
+		const cover = fakeCover({ kind: "published", url: "https://uploads.example/local.jpg" })
+		const music = fakeMusic(catalogHit)
+		const resolver = new Resolver(cover.cover, music.music, () => false)
+
+		expect(await resolver.resolve(status())).toBe(CATALOG_COVER)
+		expect(cover.calls.fetch).toBe(0)
+	})
+
+	it("still uses a correction when uploads are off", async () => {
+		const cover = fakeCover({ kind: "published", url: "https://uploads.example/local.jpg" })
+		const music = fakeMusic(catalogHit, OVERRIDE_COVER)
+		const resolver = new Resolver(cover.cover, music.music, () => false)
+
+		expect(await resolver.resolve(status())).toBe(OVERRIDE_COVER)
+	})
+
 	it("uses the published artwork and consults no catalog", async () => {
 		const cover = fakeCover({ kind: "published", url: "https://uploads.example/local.jpg" })
 		const music = fakeMusic(catalogHit)

@@ -119,7 +119,9 @@ if (!gotTheLock) {
 			musicLocator,
 			identifier,
 		)
-		const artwork = new Artwork.Resolver(cover, musicResolver)
+		const artwork = new Artwork.Resolver(cover, musicResolver, () =>
+			configService.get("uploadFileCovers"),
+		)
 		// The music resolver a third time, for its narrowest question: audio text
 		// is built from tags, and a file that carries none has only what the user
 		// typed to build it from.

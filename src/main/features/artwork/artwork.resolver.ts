@@ -28,6 +28,11 @@ export class Resolver {
 	constructor(
 		private readonly cover: FileCover,
 		private readonly music: MusicCatalog,
+		/**
+		 * Asked on every resolve, so the setting applies to the next poll. Off, the
+		 * file's artwork never leaves the machine and the catalogs answer instead.
+		 */
+		private readonly uploadsFileCovers: () => boolean = () => true,
 	) {}
 
 	public async resolve(status: VlcStatus): Promise<string | null> {
@@ -39,7 +44,9 @@ export class Resolver {
 			return corrected
 		}
 
-		const outcome = await this.cover.fetch(status)
+		const outcome: CoverOutcome = this.uploadsFileCovers()
+			? await this.cover.fetch(status)
+			: { kind: "no-artwork" }
 
 		switch (outcome.kind) {
 			case "published":

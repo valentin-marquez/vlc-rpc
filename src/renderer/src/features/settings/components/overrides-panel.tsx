@@ -1,10 +1,12 @@
 import { Badge } from "@renderer/components/ui/badge"
 import { Button } from "@renderer/components/ui/button"
+import { Input } from "@renderer/components/ui/input"
 import { Panel, Row } from "@renderer/components/ui/panel"
 import { logger } from "@renderer/lib/utils"
 import type { OverrideListEntry, SavedOverride } from "@shared/ipc/channels"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link } from "wouter"
+import { groupOverrides } from "../overrides.group"
 import type { OverrideMatch } from "../overrides.key"
 import { describeOverrideScope, matchHeadline, readOverrideKey } from "../overrides.key"
 
@@ -19,6 +21,12 @@ export function OverridesPanel(): JSX.Element {
 	const [list, setList] = useState<ListState>({ kind: "loading" })
 	const [pendingKey, setPendingKey] = useState<string | null>(null)
 	const [removeFailed, setRemoveFailed] = useState(false)
+	const [query, setQuery] = useState("")
+	const groups = useMemo(
+		() => (list.kind === "ready" ? groupOverrides(list.entries, query) : []),
+		[list, query],
+	)
+	const searching = query.trim().length > 0
 
 	const load = useCallback(async (): Promise<void> => {
 		try {
@@ -80,15 +88,58 @@ export function OverridesPanel(): JSX.Element {
 
 			{list.kind === "ready" && list.entries.length === 0 && <EmptyCorrections />}
 
-			{list.kind === "ready" &&
-				list.entries.map((entry) => (
-					<OverrideRow
-						key={entry.key}
-						entry={entry}
-						isRemoving={pendingKey === entry.key}
-						onRemove={handleRemove}
+			{list.kind === "ready" && list.entries.length > 0 && (
+				<div className="px-4 py-3">
+					<Input
+						type="search"
+						value={query}
+						onChange={(event) => setQuery(event.currentTarget.value)}
+						placeholder="Search by artist, album, title or file"
+						aria-label="Search your corrections"
 					/>
-				))}
+				</div>
+			)}
+
+			{list.kind === "ready" && list.entries.length > 0 && groups.length === 0 && (
+				<p className="type-caption px-4 py-3 text-muted-foreground">
+					No correction matches that search.
+				</p>
+			)}
+
+			{groups.map((group) => (
+				// Remounted when the search starts or ends: a search opens every group it
+				// found something in, and clearing it folds them back.
+				<details
+					key={`${group.id}:${searching}`}
+					open={searching || groups.length === 1}
+					className="group"
+				>
+					<summary className="type-label flex cursor-pointer select-none items-center justify-between gap-4 px-4 py-3 text-body focus-discord hover:bg-float">
+						<span className="flex min-w-0 items-center gap-2">
+							<span
+								aria-hidden="true"
+								className="text-muted-foreground transition-transform group-open:rotate-90"
+							>
+								›
+							</span>
+							<span className="truncate">{group.label}</span>
+						</span>
+						<span className="type-caption shrink-0 text-muted-foreground">
+							{group.entries.length}
+						</span>
+					</summary>
+					<div className="divide-y divide-divider border-t border-divider">
+						{group.entries.map((entry) => (
+							<OverrideRow
+								key={entry.key}
+								entry={entry}
+								isRemoving={pendingKey === entry.key}
+								onRemove={handleRemove}
+							/>
+						))}
+					</div>
+				</details>
+			))}
 
 			{removeFailed && (
 				<p className="type-caption px-4 py-3 text-danger-text">
