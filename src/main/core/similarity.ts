@@ -21,8 +21,8 @@ const STROKE_AND_LIGATURE_FOLDS: Record<string, string> = {
 }
 
 /**
- * Lowercases, folds diacritics onto their base letters, and collapses
- * everything that is not a letter or digit into a single space, so
+ * Lowercases, folds diacritics onto their base Latin letters, and collapses
+ * everything that is not a letter or digit, in any script, into a single space, so
  * "Steins;Gate" and "Steins Gate", or "Me Dejé Llevar" and "Me Deje Llevar",
  * compare equal.
  */
@@ -31,12 +31,19 @@ export function normalize(text: string): string {
 	// anything outside [a-z0-9] into a space, so an accent left standing would
 	// become a gap inside the word ("dejé" to "dej ") instead of folding into
 	// the letter that carries it.
+	//
+	// Only marks on a Latin letter are folded, and only Latin is the "letter"
+	// the old [a-z0-9] meant. Every other script is kept as it is written:
+	// stripping it turned オカメP into "p" and a Japanese album into nothing,
+	// and the dakuten in ガ or the breve in й are part of the letter, not an
+	// accent to drop. NFC at the end puts those back together.
 	return text
 		.toLowerCase()
 		.normalize("NFD")
-		.replace(/\p{Mn}+/gu, "")
+		.replace(/(\p{Script=Latin})\p{Mn}+/gu, "$1")
 		.replace(/[ßøæœđł]/g, (char) => STROKE_AND_LIGATURE_FOLDS[char] ?? char)
-		.replace(/[^a-z0-9]+/g, " ")
+		.normalize("NFC")
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.trim()
 }
 

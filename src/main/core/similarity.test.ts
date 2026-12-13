@@ -54,6 +54,22 @@ describe("normalize", () => {
 	})
 })
 
+describe("normalize outside the Latin alphabet", () => {
+	it("keeps Japanese text instead of erasing it", () => {
+		expect(normalize("オカメP")).toBe("オカメp")
+		expect(normalize("ネコの歌 (Live)")).toBe("ネコの歌 live")
+	})
+
+	it("keeps the marks that are part of a non-Latin letter", () => {
+		expect(normalize("ガ")).toBe("ガ")
+		expect(normalize("Йога")).toBe("йога")
+	})
+
+	it("tells two different Japanese titles apart", () => {
+		expect(normalize("千本桜")).not.toBe(normalize("ローリンガール"))
+	})
+})
+
 describe("diceSimilarity", () => {
 	it("scores identical strings at 1.0", () => {
 		expect(diceSimilarity("steins gate", "steins gate")).toBe(1)
