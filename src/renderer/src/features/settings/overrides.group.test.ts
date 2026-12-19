@@ -50,6 +50,25 @@ describe("Grouping corrections", () => {
 	})
 })
 
+describe("Grouping line-ups", () => {
+	it("lists every line-up of an artist under the artist alone", () => {
+		const groups = groupOverrides(
+			[
+				audio("audio:オカメp|ネコの歌"),
+				audio("audio:オカメp mai|used to it"),
+				audio("audio:オカメp mai 夏色花梨|used to it"),
+				audio("audio:オカメ|other"),
+			],
+			"",
+		)
+
+		expect(groups.map((group) => [group.label, group.entries.length])).toEqual([
+			["オカメ", 1],
+			["オカメp", 3],
+		])
+	})
+})
+
 describe("Searching corrections", () => {
 	it("finds Japanese text, in any case or width", () => {
 		expect(groupOverrides(entries, "オカメＰ").flatMap((group) => group.entries)).toHaveLength(2)

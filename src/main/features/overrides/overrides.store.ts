@@ -70,6 +70,10 @@ export class Store {
 		this.conf.set("entries", entries)
 	}
 
+	public keys(): string[] {
+		return Object.keys(this.conf.get("entries"))
+	}
+
 	public list(): OverrideEntry[] {
 		return Object.entries(this.conf.get("entries")).map(([key, override]) => ({ key, override }))
 	}

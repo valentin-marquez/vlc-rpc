@@ -120,6 +120,7 @@ function fakeOverrides(entries: Record<string, Override> = {}, refused: readonly
 		// Which keys the store turns down is the store's rule and is tested there.
 		// A test that cares names the key it expects to be turned down.
 		accepts: (key: string) => !refused.includes(key),
+		keys: () => Object.keys(entries),
 	}
 	return { overrides, asked }
 }

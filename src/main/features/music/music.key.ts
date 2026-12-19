@@ -43,6 +43,47 @@ export function audioOverrideKey(query: TrackQuery): string {
 }
 
 /**
+ * Whether two normalized credits name the same line-up or one grows out of the
+ * other by whole words: "オカメp", "オカメp mai" and "オカメp mai 夏色花梨" all
+ * share. A file with several artist tags reaches VLC as one joined credit, so
+ * every line-up on an album would otherwise need its own correction. Whole
+ * words keep "the beatles" apart from "the rolling stones".
+ */
+export function sharesCredit(a: string, b: string): boolean {
+	return a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `)
+}
+
+/**
+ * The saved audio correction that applies to the record at `key`: its own, or
+ * else one for the same album under a credit it shares, the longest such credit
+ * first since it is the closest line-up. `null` when none applies.
+ */
+export function sharedAudioOverride(key: string, saved: readonly string[]): string | null {
+	if (saved.includes(key)) return key
+	const own = splitAudioKey(key)
+	if (own === null) return null
+
+	let best: { key: string; artist: string } | null = null
+	for (const candidate of saved) {
+		const other = splitAudioKey(candidate)
+		if (other === null || other.record !== own.record) continue
+		if (!sharesCredit(own.artist, other.artist)) continue
+		if (best === null || other.artist.length > best.artist.length) {
+			best = { key: candidate, artist: other.artist }
+		}
+	}
+	return best?.key ?? null
+}
+
+function splitAudioKey(key: string): { artist: string; record: string } | null {
+	if (!key.startsWith(AUDIO_OVERRIDE_PREFIX)) return null
+	const separator = key.indexOf("|")
+	if (separator < 0) return null
+	const artist = key.slice(AUDIO_OVERRIDE_PREFIX.length, separator)
+	return artist.length > 0 ? { artist, record: key.slice(separator + 1) } : null
+}
+
+/**
  * Where a correction is filed for audio whose tags name nothing, the one kind of
  * file `audioOverrideKey` cannot key: with no artist tag its first component is
  * empty, and the store refuses that so one cover cannot claim every untagged
@@ -91,14 +132,10 @@ export function fingerprintKey(file: AudioFileIdentity): string {
  * a track left behind keeps serving the cover the user corrected.
  */
 export function overrideCoversTrack(cacheKey: string, overrideKey: string): boolean {
-	if (!cacheKey.startsWith(TRACK_PREFIX) || !overrideKey.startsWith(AUDIO_OVERRIDE_PREFIX)) {
-		return false
-	}
-
-	const separator = overrideKey.indexOf("|")
-	if (separator < 0) return false
-	const artist = overrideKey.slice(AUDIO_OVERRIDE_PREFIX.length, separator)
-	const record = overrideKey.slice(separator + 1)
+	if (!cacheKey.startsWith(TRACK_PREFIX)) return false
+	const override = splitAudioKey(overrideKey)
+	if (override === null) return false
+	const { artist, record } = override
 
 	// `normalize` collapses everything that is not a letter or a digit, the pipe
 	// included, so no component can hold the separator these are split on.
@@ -107,6 +144,8 @@ export function overrideCoversTrack(cacheKey: string, overrideKey: string): bool
 	const title = parts.at(-2) ?? ""
 	const artists = parts.slice(0, -2)
 
-	if (!artists.includes(artist)) return false
+	// A shared credit, not only an equal one: the correction also reaches the
+	// line-ups `sharedAudioOverride` hands it to.
+	if (!artists.some((credit) => sharesCredit(credit, artist))) return false
 	return album.length > 0 ? album === record : title === record
 }

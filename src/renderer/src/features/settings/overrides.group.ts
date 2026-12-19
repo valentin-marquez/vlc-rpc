@@ -41,12 +41,26 @@ function searchableText(entry: OverrideListEntry, match: OverrideMatch): string 
 }
 
 /**
- * The saved corrections filtered by the search and grouped for the list. An
- * audio key already files a collaboration under its first credited artist, so
- * grouping on the key's artist puts "x and y" under x without parsing credits.
+ * The artist an audio correction is listed under: the shortest saved credit its
+ * own grows out of by whole words. A file with several artist tags reaches VLC
+ * as one joined credit ("オカメp mai 夏色花梨"), so this is what puts every
+ * line-up under "オカメp" once a correction of that artist alone exists.
  */
+function leadArtist(artist: string, artists: readonly string[]): string {
+	let lead = artist
+	for (const other of artists) {
+		if (other.length < lead.length && artist.startsWith(`${other} `)) lead = other
+	}
+	return lead
+}
+
+/** The saved corrections filtered by the search and grouped for the list. */
 export function groupOverrides(entries: OverrideListEntry[], query: string): OverrideGroup[] {
 	const words = fold(query).split(/\s+/).filter(Boolean)
+	const artists = entries.flatMap((entry) => {
+		const match = readOverrideKey(entry.key)
+		return match.kind === "audio" ? [match.artist] : []
+	})
 	const groups = new Map<string, OverrideGroup & { order: number; sortKey: string }>()
 
 	for (const entry of entries) {
@@ -56,12 +70,13 @@ export function groupOverrides(entries: OverrideListEntry[], query: string): Ove
 			if (!words.every((word) => text.includes(word))) continue
 		}
 
-		const id = match.kind === "audio" ? `audio:${match.artist}` : match.kind
+		const lead = match.kind === "audio" ? leadArtist(match.artist, artists) : ""
+		const id = match.kind === "audio" ? `audio:${lead}` : match.kind
 		let group = groups.get(id)
 		if (!group) {
 			group =
 				match.kind === "audio"
-					? { id, label: match.artist, entries: [], order: 0, sortKey: match.artist }
+					? { id, label: lead, entries: [], order: 0, sortKey: lead }
 					: { id, ...OTHER_GROUPS[match.kind], entries: [], sortKey: "" }
 			groups.set(id, group)
 		}

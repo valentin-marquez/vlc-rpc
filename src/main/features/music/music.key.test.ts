@@ -5,6 +5,7 @@ import {
 	fingerprintKey,
 	musicKey,
 	overrideCoversTrack,
+	sharedAudioOverride,
 } from "./music.key"
 
 describe("musicKey", () => {
@@ -232,5 +233,38 @@ describe("fingerprintKey", () => {
 
 	it("carries no part of the path, which would put a filename in the cache file", () => {
 		expect(fingerprintKey(file)).not.toContain("track-01")
+	})
+})
+
+describe("sharedAudioOverride", () => {
+	// One FLAC album with several ARTIST tags per track, which VLC joins (#65).
+	const saved = ["audio:オカメp mai|used to it", "audio:the beatles|greatest hits"]
+
+	it("hands a correction to every line-up of the same album", () => {
+		expect(sharedAudioOverride("audio:オカメp mai 夏色花梨|used to it", saved)).toBe(saved[0])
+		expect(sharedAudioOverride("audio:オカメp|used to it", saved)).toBe(saved[0])
+	})
+
+	it("prefers the record's own correction, then the closest line-up", () => {
+		const both = [...saved, "audio:オカメp|used to it", "audio:オカメp mai 夏色花梨|used to it"]
+		expect(sharedAudioOverride("audio:オカメp|used to it", both)).toBe("audio:オカメp|used to it")
+		expect(sharedAudioOverride("audio:オカメp mai 夏色花梨 x|used to it", both)).toBe(
+			"audio:オカメp mai 夏色花梨|used to it",
+		)
+	})
+
+	it("keeps other albums and other artists apart", () => {
+		expect(sharedAudioOverride("audio:オカメp mai|dawn", saved)).toBeNull()
+		expect(sharedAudioOverride("audio:the rolling stones|greatest hits", saved)).toBeNull()
+		expect(sharedAudioOverride("audio:オカメ|used to it", saved)).toBeNull()
+	})
+
+	it("evicts the cached tracks of every line-up it reaches", () => {
+		const track = musicKey({
+			artists: ["オカメP; Mai; 夏色花梨"],
+			title: "Broken heart",
+			album: "Used to it",
+		})
+		expect(overrideCoversTrack(track, saved[0] ?? "")).toBe(true)
 	})
 })

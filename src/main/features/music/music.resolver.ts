@@ -16,6 +16,7 @@ import {
 	fingerprintKey,
 	musicKey,
 	overrideCoversTrack,
+	sharedAudioOverride,
 } from "./music.key"
 import { albumMatches, pickBest } from "./music.scorer"
 import type {
@@ -225,6 +226,8 @@ export interface OverrideLookup {
 	get(key: string): Override | null
 	/** Whether a save under this key would be taken, asked before offering it. */
 	accepts(key: string): boolean
+	/** Every saved key, so a record can find a correction filed under a credit it shares. */
+	keys(): string[]
 }
 
 export class Resolver {
@@ -417,7 +420,10 @@ export class Resolver {
 	): Promise<{ kind: OverrideTarget["kind"]; key: string } | null> {
 		const byRecord = audioOverrideKey(query)
 		if (this.overrides.accepts(byRecord)) {
-			return { kind: "metadata", key: byRecord }
+			// Another line-up of the same album may already carry the correction,
+			// and then this file reads and edits that one rather than starting its own.
+			const shared = sharedAudioOverride(byRecord, this.overrides.keys())
+			return { kind: "metadata", key: shared ?? byRecord }
 		}
 
 		const file = await this.locator.fileFor(status)
