@@ -268,3 +268,27 @@ describe("sharedAudioOverride", () => {
 		expect(overrideCoversTrack(track, saved[0] ?? "")).toBe(true)
 	})
 })
+
+describe("audioOverrideKey with guests in the artist tag", () => {
+	it("files every feat. of an album under the artist alone", () => {
+		const one = audioOverrideKey({
+			artists: ["okameP feat. Hanakuma Chifuyu"],
+			title: "a",
+			album: "monologue",
+		})
+		const two = audioOverrideKey({
+			artists: ["okameP feat. Hatsune Miku & Miyamai Moca"],
+			title: "b",
+			album: "monologue",
+		})
+		expect(one).toBe("audio:okamep|monologue")
+		expect(two).toBe(one)
+	})
+
+	it("still finds a correction saved under the full credit", () => {
+		const key = audioOverrideKey({ artists: ["okameP feat. Mai"], title: "a", album: "monologue" })
+		expect(sharedAudioOverride(key, ["audio:okamep feat mai|monologue"])).toBe(
+			"audio:okamep feat mai|monologue",
+		)
+	})
+})

@@ -69,6 +69,17 @@ describe("Grouping line-ups", () => {
 	})
 })
 
+describe("Grouping guests", () => {
+	it("lists corrections saved under a feat. credit under the artist", () => {
+		const groups = groupOverrides(
+			[audio("audio:okamep feat mai|monologue"), audio("audio:okamep feat hatsune miku|monologue")],
+			"",
+		)
+
+		expect(groups.map((group) => [group.label, group.entries.length])).toEqual([["okamep", 2]])
+	})
+})
+
 describe("Searching corrections", () => {
 	it("finds Japanese text, in any case or width", () => {
 		expect(groupOverrides(entries, "オカメＰ").flatMap((group) => group.entries)).toHaveLength(2)

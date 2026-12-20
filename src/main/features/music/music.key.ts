@@ -37,9 +37,18 @@ export function musicKey(query: TrackQuery): string {
  * the cover of every other file with no artist tag.
  */
 export function audioOverrideKey(query: TrackQuery): string {
-	const artist = normalize(query.artists[0] ?? "")
+	const artist = leadCredit(normalize(query.artists[0] ?? ""))
 	const album = normalize(query.album ?? "")
 	return `${AUDIO_OVERRIDE_PREFIX}${artist}|${album.length > 0 ? album : normalize(query.title)}`
+}
+
+/**
+ * A normalized credit without the guests an artist tag names itself:
+ * "okamep feat hanakuma chifuyu" files under "okamep", so every feat. on an
+ * album shares one correction the way the title's suffix already did.
+ */
+export function leadCredit(credit: string): string {
+	return credit.replace(/ (?:feat|ft|featuring) .*$/, "")
 }
 
 /**

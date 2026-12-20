@@ -47,7 +47,9 @@ function searchableText(entry: OverrideListEntry, match: OverrideMatch): string 
  * line-up under "オカメp" once a correction of that artist alone exists.
  */
 function leadArtist(artist: string, artists: readonly string[]): string {
-	let lead = artist
+	// The guests a tag names itself never lead, same as `leadCredit` in main,
+	// so corrections saved before that rule still group under the artist.
+	let lead = artist.replace(/ (?:feat|ft|featuring) .*$/, "")
 	for (const other of artists) {
 		if (other.length < lead.length && artist.startsWith(`${other} `)) lead = other
 	}
