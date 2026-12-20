@@ -1,10 +1,16 @@
 # Changelog
 
+## 5.2.2
+
+### Patch Changes
+
+- 0971a3b: An artist tag that names its own guests ("okameP feat. Hanakuma Chifuyu") now files its correction under the artist alone, so every feat. on an album shares one correction and one group in the list. Corrections saved under the full credit keep applying.
+
 ## 5.2.1
 
 ### Patch Changes
 
-- 85a0fe9: A correction now reaches every line-up of the same album. Files with several artist tags (オカメP; Mai; 夏色花梨) reach VLC as one joined credit, so a correction made on one track did not apply to the tracks with fewer or more artists, and each line-up got its own group in the corrections list. Existing corrections apply without being made again.
+- 85a0fe9: A correction now reaches every line-up of the same album. Files with several artist tags (オカメ P; Mai; 夏色花梨) reach VLC as one joined credit, so a correction made on one track did not apply to the tracks with fewer or more artists, and each line-up got its own group in the corrections list. Existing corrections apply without being made again.
 
 ## 5.2.0
 
