@@ -26,6 +26,19 @@ export function imageExtension(bytes: Buffer): string {
 	return "jpg"
 }
 
+/**
+ * The path Windows really created for a folder VLC named. Windows drops trailing
+ * dots and spaces from a name it creates, so VLC's art folder for "ONI INC." is
+ * "ONI INC" on disk, while the url VLC reports keeps the dot (#60). Opening a
+ * path trims only its last component, so every folder has to be trimmed here.
+ */
+export function windowsArtworkPath(path: string): string {
+	return path
+		.split(/[\\/]/)
+		.map((segment) => segment.replace(/[. ]+$/, ""))
+		.join("\\")
+}
+
 /** Service to fetch album cover art for audio files */
 export class Resolver {
 	private lastKey: string | null = null
@@ -111,8 +124,8 @@ export class Resolver {
 
 			// Handle Windows paths
 			const fixedPath =
-				process.platform === "win32" && decodedPath.startsWith("/")
-					? decodedPath.substring(1)
+				process.platform === "win32"
+					? windowsArtworkPath(decodedPath.replace(/^\//, ""))
 					: decodedPath
 
 			const imageBuffer = await fs.readFile(fixedPath)

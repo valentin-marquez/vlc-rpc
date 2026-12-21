@@ -12,7 +12,7 @@ vi.mock("@main/core/logger", () => ({
 	logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
 }))
 
-import { Resolver, imageExtension } from "./cover.resolver"
+import { Resolver, imageExtension, windowsArtworkPath } from "./cover.resolver"
 
 function status(media: VlcStatus["media"]): VlcStatus {
 	return {
@@ -204,5 +204,15 @@ describe("Artwork file name", () => {
 		[[0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50], "webp"],
 	])("names %j as .%s", (bytes, extension) => {
 		expect(imageExtension(Buffer.from(bytes))).toBe(extension)
+	})
+})
+
+describe("Windows artwork path", () => {
+	it("trims the trailing dot Windows dropped from VLC's folder", () => {
+		expect(
+			windowsArtworkPath(
+				"C:/Users/PC/AppData/Roaming/vlc/art/artistalbum/ONI INC./ONII CHAN/art.jpg",
+			),
+		).toBe("C:\\Users\\PC\\AppData\\Roaming\\vlc\\art\\artistalbum\\ONI INC\\ONII CHAN\\art.jpg")
 	})
 })
